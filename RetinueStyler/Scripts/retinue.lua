@@ -961,6 +961,15 @@ function M.delete_style(params, say)
     say("delete_style: deleted '" .. name .. "'")
 end
 
+-- The commands players can run with "rs <command>". Everything else (find,
+-- inspect, snap, diff, work in progress) needs developer mode: a dev.txt file
+-- in the mod folder. main.lua enforces this.
+M.PLAYER_COMMANDS = {
+    copy_unit = true, copy_all = true, copy_weapons = true,
+    save_style = true, save_weapon = true, apply_style = true,
+    styles = true, delete_style = true, undo = true, help = true,
+}
+
 -- rs help: the player-facing commands.
 local HELP = {
     "RetinueStyler " .. M.VERSION .. ". Open the retinue editor and click a knight first.",

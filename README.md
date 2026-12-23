@@ -27,6 +27,7 @@ dumps/                UE4SS class dumps (gitignored; regenerate in game)
 
 - Symlink a mod folder into the game's mods folder: `ln -s "$PWD/<Mod>" "<game>/ManorLords/Binaries/Win64/ue4ss/Mods/<Mod>"`.
 - **Never use UE4SS hot-reload (Ctrl+R).** It reloads every mod, and with C++ mods installed it crashes the game. Mods here provide their own reload command instead.
+- Developer tools are switched on by an empty `dev.txt` in the mod's folder. It is gitignored and left out of release zips, so players only get the player commands.
 - Notes on the game's internals are in [notes/discovery.md](notes/discovery.md). Each mod's developer notes are in `notes/<Mod>.md`.
 
 ## Releasing

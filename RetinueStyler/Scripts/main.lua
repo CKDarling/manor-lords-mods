@@ -4,12 +4,15 @@
 -- mod and crashes the game with C++ mods installed).
 --
 -- Console (~):
+--   rs <command> [args]      run a player command (impl.PLAYER_COMMANDS)
+--   rs / rs help             list the player commands
+--
+-- Developer mode (a dev.txt file in the mod folder; never shipped) adds:
 --   rs_ping                  mod status and version
 --   rs_reload                reload retinue.lua (a failed reload keeps the old code)
 --   rs_find <text>           search game classes/functions by name
 --   rs_inspect               with the retinue editor open: log every soldier's look
---   rs <command> [args]      run any command in retinue.lua, including new ones
---   rs / rs help             list the player commands
+--   rs <any function>        any command in retinue.lua: snap, diff, new ones
 --
 -- Hotkeys (with the retinue editor open):
 --   Ctrl+Shift+C             rs copy_unit
@@ -17,6 +20,12 @@
 
 local MOD = "[RetinueStyler]"
 local DIR = debug.getinfo(1, "S").source:sub(2):match("^(.*[\\/])") or ""
+
+local DEV = false
+do
+    local f = io.open(DIR .. "..\\dev.txt", "r") or io.open(DIR .. "../dev.txt", "r")
+    if f then f:close(); DEV = true end
+end
 
 local impl = nil
 
@@ -59,11 +68,37 @@ end
 do
     local ok, err = loadImpl()
     if ok then
-        log("Loaded v" .. tostring(impl.VERSION))
+        log("Loaded v" .. tostring(impl.VERSION) .. (DEV and " (developer mode)" or ""))
     else
         log("FAILED to load retinue.lua: " .. err)
     end
 end
+
+-- Players can only reach the commands retinue.lua lists as player commands.
+local function allowed(fnName)
+    if DEV then return true end
+    local list = impl and impl.PLAYER_COMMANDS
+    return type(list) == "table" and list[fnName] == true
+end
+
+-- rs <command> [args]: forwards to retinue.lua's function of that name.
+-- A bare "rs" shows the help.
+RegisterConsoleCommandHandler("rs", function(_, params, ar)
+    params = params or {}
+    local sub = params[1]
+    if not sub then
+        return run("rs", "help", {}, ar)
+    end
+    if not allowed(sub) then
+        sayer(ar)("rs: unknown command '" .. tostring(sub) .. "'. Type rs for the list.")
+        return true
+    end
+    local rest = {}
+    for i = 2, #params do rest[#rest + 1] = params[i] end
+    return run("rs " .. sub, sub, rest, ar)
+end)
+
+if DEV then
 
 RegisterConsoleCommandHandler("rs_ping", function(_, _, ar)
     local say = sayer(ar)
@@ -94,18 +129,7 @@ RegisterConsoleCommandHandler("rs_inspect", function(_, params, ar)
     return run("rs_inspect", "inspect", params, ar)
 end)
 
--- rs <command> [args]: forwards to retinue.lua's function of that name.
--- A bare "rs" shows the help.
-RegisterConsoleCommandHandler("rs", function(_, params, ar)
-    params = params or {}
-    local sub = params[1]
-    if not sub then
-        return run("rs", "help", {}, ar)
-    end
-    local rest = {}
-    for i = 2, #params do rest[#rest + 1] = params[i] end
-    return run("rs " .. sub, sub, rest, ar)
-end)
+end -- DEV
 
 -- Hotkeys. Keybind callbacks fire outside the game thread, and touching game
 -- objects from there can crash, so the work is handed to the game thread.

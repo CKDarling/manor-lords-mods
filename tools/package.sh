@@ -34,6 +34,7 @@ rm -f "$OUT"
 
 zip -rqX "$OUT" "$MOD" \
     -x "$MOD/presets.lua*" \
+    -x "$MOD/dev.txt" \
     -x "*.DS_Store" \
     -x "*/.*"
 

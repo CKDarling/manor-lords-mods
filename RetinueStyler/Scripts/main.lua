@@ -9,6 +9,11 @@
 --   rs_find <text>           search game classes/functions by name
 --   rs_inspect               with the retinue editor open: log every soldier's look
 --   rs <command> [args]      run any command in retinue.lua, including new ones
+--   rs / rs help             list the player commands
+--
+-- Hotkeys (with the retinue editor open):
+--   Ctrl+Shift+C             rs copy_unit
+--   Ctrl+Shift+Z             rs undo
 
 local MOD = "[RetinueStyler]"
 local DIR = debug.getinfo(1, "S").source:sub(2):match("^(.*[\\/])") or ""
@@ -90,14 +95,38 @@ RegisterConsoleCommandHandler("rs_inspect", function(_, params, ar)
 end)
 
 -- rs <command> [args]: forwards to retinue.lua's function of that name.
+-- A bare "rs" shows the help.
 RegisterConsoleCommandHandler("rs", function(_, params, ar)
     params = params or {}
     local sub = params[1]
     if not sub then
-        sayer(ar)("usage: rs <command> [args]")
-        return true
+        return run("rs", "help", {}, ar)
     end
     local rest = {}
     for i = 2, #params do rest[#rest + 1] = params[i] end
     return run("rs " .. sub, sub, rest, ar)
 end)
+
+-- Hotkeys. Keybind callbacks fire outside the game thread, and touching game
+-- objects from there can crash, so the work is handed to the game thread.
+-- Results go to UE4SS.log (there is no console to print to); the knights
+-- changing on screen is the feedback.
+local function onGameThread(fn)
+    if type(ExecuteInGameThread) == "function" then
+        ExecuteInGameThread(fn)
+    else
+        fn()
+    end
+end
+
+local function hotkey(key, fnName)
+    local ok, err = pcall(function()
+        RegisterKeyBind(key, { ModifierKey.CONTROL, ModifierKey.SHIFT }, function()
+            onGameThread(function() run("hotkey " .. fnName, fnName, {}, nil) end)
+        end)
+    end)
+    if not ok then log("could not register hotkey for " .. fnName .. ": " .. tostring(err)) end
+end
+
+hotkey(Key.C, "copy_unit")
+hotkey(Key.Z, "undo")

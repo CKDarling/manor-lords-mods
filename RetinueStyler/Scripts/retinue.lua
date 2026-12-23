@@ -6,7 +6,7 @@
 -- and the in-game console.
 
 local M = {}
-M.VERSION = "0.5.0"
+M.VERSION = "1.0.0"
 
 local MOD = "[RetinueStyler]"
 
@@ -651,9 +651,46 @@ end
 local LOOK_PARTS = { "names", "mesh", "texture", "colors" }
 local WEAPON_SLOTS = { SLOT_WEAPON, SLOT_SHIELD }
 
--- presets.lua sits in the mod folder, one level above Scripts.
+-- Presets live next to the game's own saves, so reinstalling or updating the
+-- mod (Vortex purges its folder) never deletes them:
+--   %LOCALAPPDATA%\ManorLords\Saved\RetinueStyler-presets.lua
+-- If that folder can't be written, fall back to the mod folder.
+-- Versions up to 0.5.0 kept presets.lua in the mod folder; it is migrated.
 local SCRIPT_DIR = debug.getinfo(1, "S").source:sub(2):match("^(.*[\\/])") or ""
-local PRESET_FILE = SCRIPT_DIR .. "..\\presets.lua"
+local LEGACY_PRESET_FILE = SCRIPT_DIR .. "..\\presets.lua"
+
+local function readFile(path)
+    local f = io.open(path, "r")
+    if not f then return nil end
+    local text = f:read("a")
+    f:close()
+    return text
+end
+
+-- Opening for append leaves an existing file untouched (or creates an empty
+-- one) and proves the folder is writable.
+local function canWrite(path)
+    local f = io.open(path, "a")
+    if not f then return false end
+    f:close()
+    return true
+end
+
+local presetFileCache = nil
+
+local function presetFile()
+    if presetFileCache then return presetFileCache end
+    local base = os.getenv("LOCALAPPDATA")
+    if base and base ~= "" then
+        local p = base .. "\\ManorLords\\Saved\\RetinueStyler-presets.lua"
+        if canWrite(p) then
+            presetFileCache = p
+            return p
+        end
+    end
+    presetFileCache = SCRIPT_DIR .. "..\\presets.lua"
+    return presetFileCache
+end
 
 -- Plain Lua table -> readable Lua source (sorted keys, stable diffs).
 local function serialize(v, indent)
@@ -692,31 +729,58 @@ local function serialize(v, indent)
     return "{\n" .. table.concat(parts, ",\n") .. ",\n" .. indent .. "}"
 end
 
--- All presets as a table (empty if the file doesn't exist yet).
-local function loadPresets()
-    local f = io.open(PRESET_FILE, "r")
-    if not f then return {} end
-    local text = f:read("a")
-    f:close()
-    local chunk, err = load(text, "presets.lua", "t", {})
-    if not chunk then return nil, "presets.lua has an error: " .. tostring(err) end
+local function parsePresets(text, chunkName)
+    if not text or text:match("^%s*$") then return {} end
+    local chunk, err = load(text, chunkName, "t", {})
+    if not chunk then return nil, chunkName .. " has an error: " .. tostring(err) end
     local ok, data = pcall(chunk)
-    if not ok or type(data) ~= "table" then return nil, "presets.lua did not load: " .. tostring(data) end
+    if not ok or type(data) ~= "table" then return nil, chunkName .. " did not load: " .. tostring(data) end
+    return data
+end
+
+local savePresets -- defined below; loadPresets uses it to migrate
+
+-- All presets as a table (empty if none are saved yet).
+local function loadPresets()
+    local path = presetFile()
+    local data, err = parsePresets(readFile(path), "presets file")
+    if not data then return nil, err end
+
+    -- One-time migration from the old mod-folder location.
+    if next(data) == nil and path ~= LEGACY_PRESET_FILE then
+        local legacy = readFile(LEGACY_PRESET_FILE)
+        if legacy and not legacy:match("^%s*$") then
+            local old, oerr = parsePresets(legacy, "old presets.lua")
+            if old and next(old) ~= nil then
+                local ok, werr = savePresets(old)
+                if ok then
+                    os.rename(LEGACY_PRESET_FILE, LEGACY_PRESET_FILE .. ".migrated")
+                    log("PRESETS migrated from " .. LEGACY_PRESET_FILE .. " to " .. path)
+                    return old
+                end
+                log("PRESETS migration failed: " .. tostring(werr))
+                return old
+            elseif oerr then
+                log("PRESETS old file unreadable: " .. oerr)
+            end
+        end
+    end
     return data
 end
 
 -- Write all presets: to a temp file first, then swap it in.
-local function savePresets(presets)
+savePresets = function(presets)
+    local path = presetFile()
     local text = "-- RetinueStyler presets. Written by the mod; safe to edit by hand.\nreturn "
         .. serialize(presets) .. "\n"
-    local tmp = PRESET_FILE .. ".tmp"
+    local tmp = path .. ".tmp"
     local f, err = io.open(tmp, "w")
     if not f then return false, "cannot write presets: " .. tostring(err) end
     f:write(text)
     f:close()
-    os.remove(PRESET_FILE)
-    local ok, rerr = os.rename(tmp, PRESET_FILE)
-    if not ok then return false, "cannot replace presets.lua: " .. tostring(rerr) end
+    os.remove(path)
+    local ok, rerr = os.rename(tmp, path)
+    if not ok then return false, "cannot replace the presets file: " .. tostring(rerr) end
     return true
 end
 
@@ -876,12 +940,12 @@ function M.styles(_, say)
     local names = {}
     for n in pairs(presets) do names[#names + 1] = n end
     table.sort(names)
-    if #names == 0 then say("styles: none saved yet (rs save_style <name>)") return end
+    if #names == 0 then say("styles: none saved yet (rs save_style <name>); file: " .. presetFile()) return end
     for _, n in ipairs(names) do
         local p = presets[n]
         say(string.format("  %s  (weapon looks: %s; saved %s)", n, weaponTypesText(p), tostring(p.savedAt)))
     end
-    say(string.format("styles: %d saved", #names))
+    say(string.format("styles: %d saved in %s", #names, presetFile()))
 end
 
 -- rs delete_style <name>
@@ -895,6 +959,23 @@ function M.delete_style(params, say)
     local ok, werr = savePresets(presets)
     if not ok then say("delete_style: " .. werr) return end
     say("delete_style: deleted '" .. name .. "'")
+end
+
+-- rs help: the player-facing commands.
+local HELP = {
+    "RetinueStyler " .. M.VERSION .. ". Open the retinue editor and click a knight first.",
+    "  rs copy_unit                 style this unit like the selected knight   (Ctrl+Shift+C)",
+    "  rs copy_all [go]             preview / style every retinue knight you own",
+    "  rs copy_weapons              match weapon look for knights with the same weapon",
+    "  rs save_style <name>         save the selected knight's look as a preset",
+    "  rs save_weapon <name>        add this knight's weapon look to a preset",
+    "  rs apply_style <name> [all [go]]  apply a preset to this unit / everyone",
+    "  rs styles | rs delete_style <name>",
+    "  rs undo                      revert the last change                     (Ctrl+Shift+Z)",
+}
+
+function M.help(_, say)
+    for _, line in ipairs(HELP) do say(line) end
 end
 
 -- rs undo: restore everyone changed by the last copy.

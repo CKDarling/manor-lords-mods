@@ -70,6 +70,12 @@ Run with the editor open. Template = `selectedRetainer`. For each target (the ed
 - Copied looks survive a save and reload.
 - `SquadComponent.PlayerSquadUIOrder` plus `RTSMultiEngineCPP.unitArr` filtered by `assignedUnitRole == 4` (Retainer) finds the player's retinue (24 in 1 squad in this save).
 
+## Release 1.0.0 decisions (12-22)
+
+- Presets are stored at `%LOCALAPPDATA%\ManorLords\Saved\RetinueStyler-presets.lua`, next to the saves, so Vortex purges and reinstalls don't delete them. If that folder can't be written, they fall back to the mod folder. The 0.5.0 `presets.lua` in the mod folder migrates once and is renamed `.migrated`.
+- Hotkeys: Ctrl+Shift+C runs copy_unit and Ctrl+Shift+Z runs undo. Registered in main.lua and run through `ExecuteInGameThread`.
+- A competing mod (probably Adaptive Retinue Manager, which needs Retinue Expansion) has Copy Style, Paste Style and Apply to Squad, but keeps each knight's colors and weapons. Ours copies the full look, including colors and per-type weapon looks, stands alone, and has presets.
+
 ## Open
 
 - Premium armor upgrade (`upgradeCurrentRetainersArmor`) isn't used yet. Copying only changes variations within the armor each knight already has.

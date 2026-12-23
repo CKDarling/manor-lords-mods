@@ -1,29 +1,41 @@
-# my-mods
+# manor-lords-mods
 
-Manor Lords mods (UE4SS Lua), for game 0.8.117 and UE4SS 4.0.0. Each mod folder is symlinked into the game's `ue4ss/Mods`. Technical notes are in `notes/discovery.md`.
+Lua mods for [Manor Lords](https://store.steampowered.com/app/1363080/Manor_Lords/), built on [UE4SS](https://www.nexusmods.com/manorlords/mods/485). Each mod is a self-contained folder that installs straight into `ue4ss\Mods` and is released on its own.
 
-## RetinueStyler
+## Mods
 
-Style your retinue in bulk instead of soldier by soldier in the retinue editor. Changes the look only: shape variations, textures and colors per gear slot. Faces are never touched. Changes survive saving and reloading.
-
-Open the console with `~`. Most commands need the retinue editor open and a soldier selected.
-
-| Command | What it does |
+| Mod | Summary |
 |---|---|
-| `rs copy_unit` | Style everyone in the open unit like the selected soldier |
-| `rs copy_all` / `rs copy_all go` | Preview, then style every retinue soldier you own |
-| `rs copy_weapons` | Match the weapon and shield look of everyone carrying the selected soldier's weapon |
-| `rs save_style <name>` | Save the selected soldier's look as a preset |
-| `rs save_weapon <name>` | Add the selected soldier's weapon look (for their weapon type) to a preset |
-| `rs apply_style <name>` | Apply a preset to the open unit |
-| `rs apply_style <name> all` / `... all go` | Preview, then apply a preset to every retinue soldier you own |
-| `rs styles` / `rs delete_style <name>` | List and delete presets |
-| `rs undo` | Revert the last copy or apply |
-| `rs_reload` | Reload the mod's code without restarting the game |
-| `rs_inspect`, `rs snap`, `rs diff`, `rs_find <text>` | Developer tools |
+| [RetinueStyler](RetinueStyler/README.txt) | Style your whole retinue from one knight: colors, armor and weapons, with saved presets. |
 
-Weapon models only match between soldiers carrying the same battle weapon. Shield-and-weapon knights and two-handed knights are separate groups set by the game, so each group gets its own weapon look. Weapon colors always copy.
+Each mod's `README.txt` covers requirements, install and usage, and is shipped to players with the mod.
 
-Presets are stored in `RetinueStyler/presets.lua`, which is readable and safe to edit.
+## Layout
 
-**Never press Ctrl+R** (UE4SS hot-reload). It reloads every mod and crashes the game with C++ mods installed. Use `rs_reload` instead.
+```
+<Mod>/                one folder per mod, shipped as-is
+  enabled.txt         UE4SS loads the mod when this file exists
+  VERSION             the mod's release version
+  README.txt          player-facing docs
+  Scripts/            the mod's Lua code
+notes/                developer notes: game internals and per-mod details
+tools/package.sh      builds a release zip for one mod
+dumps/                UE4SS class dumps (gitignored; regenerate in game)
+```
+
+## Development
+
+- Symlink a mod folder into the game's mods folder: `ln -s "$PWD/<Mod>" "<game>/ManorLords/Binaries/Win64/ue4ss/Mods/<Mod>"`.
+- **Never use UE4SS hot-reload (Ctrl+R).** It reloads every mod, and with C++ mods installed it crashes the game. Mods here provide their own reload command instead.
+- Notes on the game's internals are in [notes/discovery.md](notes/discovery.md). Each mod's developer notes are in `notes/<Mod>.md`.
+
+## Releasing
+
+1. Bump the mod's `VERSION` (and the version in its code, if it declares one).
+2. Run `tools/package.sh <Mod> [game-version]` to build `dist/<Mod>-<version>-ML<game>.zip`. Player data is left out.
+3. Upload the zip to the mod's Nexus page as the main file, versioned with both versions, e.g. `1.0.0 (0.8.117)`.
+4. Tag the commit `<mod>-v<version>`, e.g. `retinuestyler-v1.0.0`.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
